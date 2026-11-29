@@ -259,11 +259,13 @@ function encode(w: number, h: number, raw: Buffer): Buffer {
     }
   };
   const NONE = Buffer.alloc(0);
-  const all = [0, 1, 2, 3, 4, 5, 6];
+  // Fixed None/Paeth, per-row min-sum and per-row fewest-distinct-pairs: on this
+  // task these always win, and keeping the set small bounds the 60 s wall.
+  const all = [0, 4, 5, 6];
   if (a.colours) {
     for (const order of ['count', 'luminance'] as const) {
       const p = paletteOf(raw, a.colours, order);
-      add(3, p.plte, p.trns, p.idx, order === 'count' ? [0, 5] : all);
+      add(3, p.plte, p.trns, p.idx, order === 'count' ? [0] : [0, 5, 6]);
     }
   }
   if (a.grey) {
