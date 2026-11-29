@@ -113,10 +113,13 @@ function filtered(samples: Buffer, w: number, h: number, bpp: number, mode: numb
       continue;
     }
     let best = 0, bestCost = Infinity;
+    const before = out.subarray(Math.max(0, base - 32768), base);
     for (let t = 0; t < 5; t++) {
       const cost = filterRow(cur, prev, t, trial, bpp);
       let score = cost;
-      if (mode === 6) {
+      if (mode === 7) {
+        score = deflateSync(trial, before.length ? { level: 4, memLevel: 9, dictionary: before } : { level: 4, memLevel: 9 }).length;
+      } else if (mode === 6) {
         score = 0;
         for (let i = 1; i < stride; i++) {
           const pair = (trial[i - 1] << 8) | trial[i];
@@ -284,6 +287,19 @@ function encode(w: number, h: number, raw: Buffer): Buffer {
       add(2, NONE, t, samplesOf(raw, 2), all);
     }
     add(6, NONE, NONE, samplesOf(raw, 6), all);
+  }
+  if (a.colours) {
+    for (const order of ['count', 'luminance'] as const) {
+      const p = paletteOf(raw, a.colours, order);
+      add(3, p.plte, p.trns, p.idx, [7]);
+    }
+  }
+  if (a.grey) {
+    if (a.opaque) add(0, NONE, NONE, samplesOf(raw, 0), [7]);
+    add(4, NONE, NONE, samplesOf(raw, 4), [7]);
+  } else {
+    if (a.opaque) add(2, NONE, NONE, samplesOf(raw, 2), [7]);
+    add(6, NONE, NONE, samplesOf(raw, 6), [7]);
   }
   let best = candidates[0];
   for (const c of candidates) if (c.buf.length < best.buf.length) best = c;
