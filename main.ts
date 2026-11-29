@@ -250,12 +250,12 @@ function paletteOf(raw: Buffer, entries: [number, number][], order: 'count' | 'l
 
 function encode(w: number, h: number, raw: Buffer): Buffer {
   const a = analyse(raw);
-  const candidates: Buffer[] = [];
+  const candidates: { buf: Buffer; data: Buffer; ct: number; plte: Buffer; trns: Buffer }[] = [];
   const add = (ct: number, plte: Buffer, trns: Buffer, samples: Buffer, modes: number[]) => {
     for (const mode of modes) {
       const data = filtered(samples, w, h, ct === 3 ? 1 : ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[ct], mode);
       const z = deflateSync(data, { level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY });
-      candidates.push(assemble(w, h, ct, plte, trns, z));
+      candidates.push({ buf: assemble(w, h, ct, plte, trns, z), data, ct, plte, trns });
     }
   };
   const NONE = Buffer.alloc(0);
@@ -286,8 +286,15 @@ function encode(w: number, h: number, raw: Buffer): Buffer {
     add(6, NONE, NONE, samplesOf(raw, 6), all);
   }
   let best = candidates[0];
-  for (const c of candidates) if (c.length < best.length) best = c;
-  return best;
+  for (const c of candidates) if (c.buf.length < best.buf.length) best = c;
+  // One extra pass over the winner only: on flat screenshot runs another
+  // deflate strategy sometimes beats the default by a few hundred bytes.
+  for (const strategy of [constants.Z_FILTERED, constants.Z_RLE, constants.Z_HUFFMAN_ONLY]) {
+    const z = deflateSync(best.data, { level: 9, memLevel: 9, strategy });
+    const buf = assemble(w, h, best.ct, best.plte, best.trns, z);
+    if (buf.length < best.buf.length) best = { ...best, buf };
+  }
+  return best.buf;
 }
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
